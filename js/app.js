@@ -29,7 +29,7 @@ const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /* ---------- Settings, kept only on this device ---------- */
-const settings = { size: 'normal', speed: 'slow', lang: 'ko' };
+const settings = { size: 'normal', speed: 'slow', lang: 'ko', partner: 'en' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('settings'))); } catch { /* use defaults */ }
 function saveSettings() {
   document.documentElement.dataset.size = settings.size;
@@ -39,6 +39,11 @@ function saveSettings() {
 
 // Picks the interface wording. Translations themselves do not change with this setting.
 const t = (ko, en) => (settings.lang === 'en' ? en : ko);
+
+// The language being translated to and from Korean. The practice version only has English samples.
+const partner = () => (!IS_DEMO && settings.partner === 'pt' ? 'pt' : 'en');
+const languageName = (lang) => ({ ko: t('한국어', 'Korean'), en: t('영어', 'English'), pt: t('포르투갈어', 'Portuguese') })[lang];
+const other = () => languageName(partner());
 
 /* ---------- Helpers ---------- */
 let toastTimer;
@@ -81,13 +86,19 @@ const header = (title, back = '') => `
 const demoNote = (text) => (IS_DEMO ? `<p class="note"><b>${t('연습용', 'Practice')}</b> ${text}</p>` : '');
 const sayButton = (text, lang, label) =>
   `<button class="btn soft" data-say="${esc(text)}" data-lang="${lang}">${icon('sound')}${label}</button>`;
-const hearIn = (lang) => (lang === 'en' ? t('영어로 들려주기', 'Play in English') : t('한국어로 듣기', 'Play in Korean'));
-const phraseList = (phrases, base) => `
-  <ul class="phrases">${phrases.map(([ko, en], i) => {
-    const [first, second, other] = t([ko, en, 'en'], [en, ko, 'ko']);
+const hearIn = (lang) => (lang === 'ko' ? t('한국어로 듣기', 'Play in Korean') : t(`${languageName(lang)}로 들려주기`, `Play in ${languageName(lang)}`));
+// Picks the wording of a saved phrase for the chosen language.
+function wording([ko, en, pt, withPt], lang) {
+  if (lang !== 'pt') return { ko, en, shown: en };
+  return { ko: withPt?.[0] || ko, en: withPt?.[1] || en, shown: pt };
+}
+const phraseList = (phrases, base, lang) => `
+  <ul class="phrases">${phrases.map((phrase, i) => {
+    const { ko, en, shown } = wording(phrase, lang);
+    const [first, second, secondLang] = t([ko, shown, lang], lang === 'en' ? [en, ko, 'ko'] : [en, shown, lang]);
     return `
     <li><a href="#${base}/${i}">
-      <span><b>${first}</b><span class="sub" lang="${other}">${second}</span></span>${icon('next')}
+      <span><b>${first}</b><span class="sub" lang="${secondLang}">${second}</span></span>${icon('next')}
     </a></li>`;
   }).join('')}
   </ul>`;
@@ -107,10 +118,14 @@ function home() {
       </div>
       <h1 tabindex="-1">${t('무엇을 도와드릴까요?', 'How can I help?')}</h1>
     </header>
+    ${IS_DEMO ? '' : `<div class="partner" role="group" aria-label="${t('통역할 언어', 'Translate with')}">
+      <p>${t('통역할 언어', 'Translate with')}</p>
+      ${['en', 'pt'].map((lang) => `<button data-partner="${lang}" aria-pressed="${partner() === lang}">${languageName(lang)}</button>`).join('')}
+    </div>`}
     <nav class="tiles" aria-label="${t('통역', 'Translate')}">
-      <a class="tile speak" href="#speak">${icon('mic')}<span><b>${t('말하기', 'Speak')}</b><span>${t('말하면 영어로 바꿔 드려요', 'Talk with someone in English')}</span></span></a>
-      <a class="tile photo" href="#photo">${icon('camera')}<span><b>${t('사진 찍기', 'Photo')}</b><span>${t('영어 편지 읽기', 'Read English mail')}</span></span></a>
-      <a class="tile write" href="#write">${icon('pen')}<span><b>${t('글자 쓰기', 'Write')}</b><span>${t('영어를 한국어로', 'English to Korean')}</span></span></a>
+      <a class="tile speak" href="#speak">${icon('mic')}<span><b>${t('말하기', 'Speak')}</b><span>${t(`말하면 ${other()}로 바꿔 드려요`, `Talk with someone in ${other()}`)}</span></span></a>
+      <a class="tile photo" href="#photo">${icon('camera')}<span><b>${t('사진 찍기', 'Photo')}</b><span>${t(`${other()} 편지 읽기`, `Read ${other()} mail`)}</span></span></a>
+      <a class="tile write" href="#write">${icon('pen')}<span><b>${t('글자 쓰기', 'Write')}</b><span>${t(`${other()}를 한국어로`, `${other()} to Korean`)}</span></span></a>
     </nav>
     <section>
       <h2>${t('자주 쓰는 말', 'Common phrases')}</h2>
@@ -148,7 +163,7 @@ async function submitPasscode(form) {
 
 const micLabel = (from) => (from === 'ko'
   ? [t('한국어로 말하기', 'Speak Korean'), t('내가 말할 때', 'When I talk')]
-  : ['Speak English', t('상대방이 말할 때', 'When they talk')]);
+  : [partner() === 'pt' ? 'Fale em português' : 'Speak English', t('상대방이 말할 때', 'When they talk')]);
 let chat = [];
 function speakScreen() {
   const mic = (from) => {
@@ -159,16 +174,16 @@ function speakScreen() {
     ${header(t('말하기', 'Speak'))}
     ${demoNote(t('지금은 예시 대화가 나와요. 실제 목소리는 듣지 않아요.', 'This shows a sample conversation. It is not listening yet.'))}
     <div class="chat" id="chat" aria-live="polite"></div>
-    <div class="mics">${mic('ko')}${mic('en')}</div>`;
+    <div class="mics">${mic('ko')}${mic('other')}</div>`;
   drawChat();
 }
 function drawChat() {
   const box = document.getElementById('chat');
   if (!box) return;
   box.innerHTML = chat.length ? chat.map((m) => {
-    const to = m.from === 'ko' ? 'en' : 'ko';
+    const { to } = m;
     return `
-      <article class="bubble ${m.from}">
+      <article class="bubble ${m.from === 'ko' ? 'ko' : 'other'}">
         <p class="who">${m.from === 'ko' ? t('내가 한 말', 'I said') : t('상대방이 한 말', 'They said')}</p>
         <p class="big" lang="${to}">${esc(m.translated)}</p>
         <p class="small" lang="${m.from}">${esc(m.original)}</p>
@@ -177,7 +192,7 @@ function drawChat() {
   }).join('') : `
     <div class="empty">
       <p class="big">${t('아래 초록 버튼을 누르고<br>한국어로 말씀하세요.', 'Press the green button below<br>and speak Korean.')}</p>
-      <p>${t('영어로 바꿔서 보여 드려요.', 'You will see it in English.')}</p>
+      <p>${t(`${other()}로 바꿔서 보여 드려요.`, `You will see it in ${other()}.`)}</p>
     </div>`;
   box.lastElementChild.scrollIntoView({ block: 'nearest' });
 }
@@ -189,26 +204,27 @@ function setMic(button, state, title, hint) {
   [button.querySelector('b').textContent, button.querySelector('span').textContent] = [title, hint];
 }
 async function toggleMic(button) {
-  const from = button.dataset.mic;
+  const from = button.dataset.mic === 'ko' ? 'ko' : partner();
+  const to = from === 'ko' ? partner() : 'ko';
   if (recording && button.classList.contains('on')) { recording.finish(); return; }
   const wasWaiting = button.classList.contains('busy');
   resetMics();
   if (wasWaiting) return;
   stopSpeaking();
   const mine = turn;
-  const words = (ko, en) => (from === 'ko' ? t(ko, en) : en);
+  const words = (ko, en, pt) => ({ ko: t(ko, en), en, pt })[from];
   const cancelHint = t('그만하려면 누르세요', 'Press to cancel');
-  setMic(button, 'busy', words('잠깐만요…', 'One moment…'), cancelHint);
+  setMic(button, 'busy', words('잠깐만요…', 'One moment…', 'Um momento…'), cancelHint);
   try {
     const started = await startListening();
     if (mine !== turn) { started.cancel(); return; }
     recording = started;
-    setMic(button, 'on', words('듣고 있어요…', 'Listening…'), t('다 말했으면 누르세요', 'Press when finished'));
+    setMic(button, 'on', words('듣고 있어요…', 'Listening…', 'Ouvindo…'), t('다 말했으면 누르세요', 'Press when finished'));
     const audio = await started.result;
     if (mine !== turn) return;
     recording = null;
-    setMic(button, 'busy', words('바꾸고 있어요…', 'Translating…'), cancelHint);
-    const result = await translateSpeech(from, audio, chat.filter((m) => m.from === from).length);
+    setMic(button, 'busy', words('바꾸고 있어요…', 'Translating…', 'Traduzindo…'), cancelHint);
+    const result = await translateSpeech(from, to, audio, chat.filter((m) => m.from === from).length);
     if (mine !== turn) return;
     resetMics();
     chat.push(result);
@@ -233,7 +249,7 @@ function photoScreen() {
     ${header(t('사진 찍기', 'Photo'))}
     ${demoNote(t('사진 번역은 아직 준비 중이에요. 사진은 어디에도 보내지 않아요.', 'Photo translation is not ready yet. Your photo is not sent anywhere.'))}
     <div id="photo-area"><div class="empty">
-      <p class="big">${t('영어 편지나 안내문을<br>사진으로 찍어 주세요.', 'Take a photo of an<br>English letter or sign.')}</p>
+      <p class="big">${t(`${other()} 편지나 안내문을<br>사진으로 찍어 주세요.`, `Take a photo of a letter<br>or sign in ${other()}.`)}</p>
       <p>${t('은행 카드나 비밀번호는 찍지 마세요.', 'Do not photograph bank cards or passwords.')}</p>
     </div></div>
     <div class="stack">
@@ -288,8 +304,8 @@ function writeScreen() {
     ${header(t('글자 쓰기', 'Write'))}
     ${demoNote(t('지금은 아래 예시 문장만 번역할 수 있어요.', 'Only the sample sentences below can be translated for now.'))}
     <form id="write-form">
-      <label class="field-label" for="english">${t('영어를 여기에 쓰세요', 'Type English here')}</label>
-      <textarea id="english" lang="en" rows="4" autocapitalize="sentences" placeholder="English"></textarea>
+      <label class="field-label" for="english">${t(`${other()}를 여기에 쓰세요`, `Type ${other()} here`)}</label>
+      <textarea id="english" lang="${partner()}" rows="4" autocapitalize="sentences" placeholder="${partner() === 'pt' ? 'Português' : 'English'}"></textarea>
       <div class="row">
         <button type="button" class="btn soft" data-action="clear">${t('지우기', 'Clear')}</button>
         <button class="btn blue">${t('한국어로 바꾸기', 'Translate to Korean')}</button>
@@ -306,12 +322,12 @@ async function runWrite() {
   const input = document.getElementById('english');
   const box = document.getElementById('write-result');
   const text = input.value.trim();
-  if (!text) { toast(t('먼저 영어를 써 주세요.', 'Please type some English first.')); input.focus(); return; }
+  if (!text) { toast(t(`먼저 ${other()}를 써 주세요.`, `Please type some ${other()} first.`)); input.focus(); return; }
   box.innerHTML = `<p class="lead">${t('번역하고 있어요…', 'Translating…')}</p>`;
   const current = () => box.isConnected && input.value.trim() === text;
   let korean;
   try {
-    korean = await translateText(text);
+    korean = await translateText(text, partner());
   } catch (error) {
     if (current()) handleProblem(error, (message) => { box.innerHTML = `<p class="lead">${message}</p>`; });
     else if (box.isConnected) box.innerHTML = '';
@@ -327,23 +343,24 @@ async function runWrite() {
 function categoryScreen(category) {
   app.innerHTML = `${header(t(category.name, category.nameEn))}
     <p class="lead">${t('필요한 말을 누르세요.', 'Choose what you want to say.')}</p>
-    ${phraseList(category.phrases, `say/${category.id}`)}`;
+    ${phraseList(category.phrases, `say/${category.id}`, partner())}`;
 }
-// English stays the large text in both settings, because this card is for showing to an English speaker.
-function cardScreen([ko, en], back) {
+// The other person's language is always the large text, because this card is for showing to them.
+function cardScreen(phrase, back, lang) {
+  const { ko, shown } = wording(phrase, lang);
   app.innerHTML = `${header(t('보여 주기', 'Show this'), back)}
     <article class="show">
-      <p class="show-en" lang="en">${en}</p>
+      <p class="show-en" lang="${lang}">${shown}</p>
       <p class="show-ko" lang="ko">${ko}</p>
     </article>
-    <button class="btn green wide" data-say="${esc(en)}" data-lang="en">${icon('sound')}${hearIn('en')}</button>`;
+    <button class="btn green wide" data-say="${esc(shown)}" data-lang="${lang}">${icon('sound')}${hearIn(lang)}</button>`;
 }
 function emergencyScreen() {
   app.innerHTML = `${header(t('급할 때', 'Emergency'))}
     <button class="btn danger wide tall" data-action="ask-911">${icon('phone')}${t('911 전화하기', 'Call 911')}</button>
     <p class="lead">${t('전화가 연결되면 <b lang="en">“Korean, please”</b>(코리안 플리즈)라고 말하고 끊지 마세요.', 'When they answer, say <b>“Korean, please”</b> and stay on the line.')}</p>
     <h2>${t('보여 주거나 들려줄 말', 'Phrases to show or play')}</h2>
-    ${phraseList(EMERGENCY, 'emergency')}
+    ${phraseList(EMERGENCY, 'emergency', 'en')}
     <dialog id="confirm-911" aria-labelledby="q911">
       <p class="big" id="q911">${t('911에 전화할까요?', 'Call 911?')}</p>
       <a class="btn danger wide" href="tel:911">${t('네, 전화하기', 'Yes, call')}</a>
@@ -374,9 +391,9 @@ function route(moveFocus = true) {
   else if (page === 'photo') (id === 'sample' ? sampleLetter : photoScreen)();
   else if (page === 'write') writeScreen();
   else if (page === 'settings') settingsScreen();
-  else if (page === 'emergency') EMERGENCY[id] ? cardScreen(EMERGENCY[id], 'emergency') : emergencyScreen();
+  else if (page === 'emergency') EMERGENCY[id] ? cardScreen(EMERGENCY[id], 'emergency', 'en') : emergencyScreen();
   else if (page === 'say' && category) {
-    category.phrases[index] ? cardScreen(category.phrases[index], `say/${id}`) : categoryScreen(category);
+    category.phrases[index] ? cardScreen(category.phrases[index], `say/${id}`, partner()) : categoryScreen(category);
   } else home();
   window.scrollTo(0, 0);
   if (moveFocus) app.querySelector('h1').focus({ preventScroll: true });
@@ -385,9 +402,15 @@ function route(moveFocus = true) {
 app.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   if (!button) return;
-  const { say: text, lang, mic, example, action } = button.dataset;
+  const { say: text, lang, mic, example, action, partner: chosen } = button.dataset;
   if (text) say(text, lang);
   else if (mic) toggleMic(button);
+  else if (chosen) {
+    settings.partner = chosen;
+    saveSettings();
+    route(false);
+    app.querySelector(`[data-partner="${chosen}"]`).focus({ preventScroll: true });
+  }
   else if (example) {
     document.getElementById('english').value = SAMPLE_TEXTS[example][0];
     runWrite();

@@ -57,19 +57,19 @@ export async function startListening() {
   }
 }
 
-// from: 'ko' or 'en'. turn: how many times that side has already spoken (used by the samples).
-export async function translateSpeech(from, recording, turn) {
+// from, to: 'ko', 'en' or 'pt', and one of them is always 'ko'. turn: how many times that side has already spoken (used by the samples).
+export async function translateSpeech(from, to, recording, turn) {
   if (IS_DEMO) {
     const [original, translated] = SAMPLE_CHAT[from][turn % SAMPLE_CHAT[from].length];
-    return { from, original, translated };
+    return { from, to, original, translated };
   }
   if (!recording) throw new ServiceError('nothing_heard');
-  return { from, ...await call(`/speech?from=${from}`, recording) };
+  return { from, to, ...await call(`/speech?from=${from}&to=${to}`, recording) };
 }
 
 // Returns Korean text, or null when the practice version has no sample for it.
-export async function translateText(english) {
-  if (!IS_DEMO) return (await call('/text', JSON.stringify({ text: english }))).translated;
+export async function translateText(english, from) {
+  if (!IS_DEMO) return (await call(`/text?from=${from}`, JSON.stringify({ text: english }))).translated;
   await wait(500);
   const clean = (s) => s.trim().toLowerCase();
   const match = SAMPLE_TEXTS.find(([en]) => clean(en) === clean(english));
@@ -89,7 +89,7 @@ export function speak(text, lang, rate, onProblem) {
   if (!synth) { onProblem(); return; }
   synth.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang === 'ko' ? 'ko-KR' : 'en-CA';
+  utterance.lang = { ko: 'ko-KR', en: 'en-CA', pt: 'pt-BR' }[lang];
   utterance.rate = rate;
   const voices = synth.getVoices();
   const voice = voices.find((v) => v.lang.replace('_', '-') === utterance.lang)

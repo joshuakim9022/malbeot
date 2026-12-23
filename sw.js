@@ -1,6 +1,6 @@
 // Keeps a copy of the app so saved phrases work without internet.
 // Uses the network first, so updates show up as soon as the device is online.
-const CACHE = 'malbeot-v2';
+const CACHE = 'malbeot-v3';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/data.js', 'js/services.js',
   'js/config.js', 'js/media.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
