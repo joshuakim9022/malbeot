@@ -1,0 +1,29 @@
+# Cloudflare settings. This file is public: secrets go in the dashboard, not here.
+name = "malbeot-server"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# The address of your GitHub Pages site, without the part after .github.io
+ALLOWED_ORIGINS = "https://joshuakim9022.github.io"
+
+# Speech to text
+[ai]
+binding = "AI"
+
+# Daily usage counters. Cloudflare creates this storage on the first deploy.
+[[kv_namespaces]]
+binding = "USAGE"
+
+# Slows down passcode guessing: 5 wrong tries a minute per internet connection
+[[ratelimits]]
+name = "ATTEMPTS"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[observability]
+enabled = true
